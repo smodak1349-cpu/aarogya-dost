@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aarogya Dost — Bolkar Doctor Appointment aur Dawai Check</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #f3f7f5; color: #16302b; }
+    header { background: #0f766e; color: #fff; padding: 18px 24px; }
+    header h1 { margin: 0; font-size: 24px; }
+    header p { margin: 4px 0 0; opacity: 0.9; font-size: 14px; }
+    .container { max-width: 920px; margin: 20px auto; padding: 0 16px; display: grid; gap: 18px; }
+    .card { background: #fff; border-radius: 14px; padding: 20px; box-shadow: 0 4px 14px rgba(0,0,0,0.06); }
+    .status-bar { font-size: 13px; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 10px 14px; border-radius: 10px; }
+    .mic-area { text-align: center; padding: 12px 0; }
+    .mic-btn {
+      background: #dc2626; color: #fff; border: none; border-radius: 50px;
+      padding: 18px 32px; font-size: 18px; font-weight: 700; cursor: pointer;
+      box-shadow: 0 6px 18px rgba(220,38,38,0.3);
+    }
+    .mic-btn.listening { background: #059669; }
+    .row { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+    input, textarea {
+      width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 15px;
+    }
+    .action-btn {
+      background: #0f766e; color: #fff; border: none; border-radius: 10px;
+      padding: 12px 20px; font-size: 15px; font-weight: 600; cursor: pointer;
+    }
+    .sample-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .chip {
+      background: #e2e8f0; border: none; border-radius: 20px; padding: 7px 12px;
+      font-size: 13px; cursor: pointer;
+    }
+    .result-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+    .info-box { background: #f8fafc; border-left: 4px solid #0f766e; padding: 12px; border-radius: 8px; }
+    .reply-banner { background: #fef3c7; border: 1px solid #f59e0b; padding: 14px; border-radius: 10px; margin-top: 12px; font-weight: 500; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 10px; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid #e2e8f0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Aarogya Dost (आरोग्य दोस्त)</h1>
+    <p>Sirf bolkar doctor appointment book karein aur Jan Aushadhi / pharmacy mein dawai check karein</p>
+  </header>
+
+  <div class="container">
+    <div class="status-bar" id="sysStatus">System status load ho raha hai...</div>
+
+    <div class="card">
+      <div class="mic-area">
+        <button id="micBtn" class="mic-btn" onclick="startVoice()">🎙️ Bolkar Samasya Batayein (Speak)</button>
+        <p id="micHint" style="color:#475569; font-size:14px; margin-top:8px;">
+          Hindi ya Hinglish mein bolein — jaise: "Mera naam Mohan hai, mujhe do din se bukhar aur khansi hai, aaj shaam doctor book karo"
+        </p>
+      </div>
+
+      <div class="row">
+        <input id="patientName" type="text" placeholder="Patient ka naam (Optional, e.g. Ramesh Kumar)" />
+      </div>
+      <div class="row">
+        <textarea id="transcriptBox" rows="3" placeholder="Aapki boli hui baat yahan dikhegi (ya test ke liye type bhi kar sakte hain)..."></textarea>
+      </div>
+
+      <div class="sample-chips">
+        <button class="chip" onclick="useSample('Mera naam Sita Devi hai, mujhe bukhar aur khansi hai, aaj shaam ka appointment book karo aur paracetamol check karo')">Sample 1: Bukhar & Khansi</button>
+        <button class="chip" onclick="useSample('Mujhe sugar aur BP ki dawai check karni hai aur kal subah doctor dikhana hai')">Sample 2: Sugar / BP</button>
+        <button class="chip" onclick="useSample('Pet mein gas aur acidity ho rahi hai, aaj dopahar clinic slot chahiye')">Sample 3: Gas / Acidity</button>
+      </div>
+
+      <div class="row">
+        <button class="action-btn" onclick="submitVoiceText()">Appointment Book & Dawai Check Karein</button>
+        <button class="action-btn" style="background:#334155;" onclick="speakLastReply()">🔊 Awaaz Mein Dobara Sunein</button>
+      </div>
+    </div>
+
+    <div class="card" id="resultCard" style="display:none;">
+      <h3 style="margin-top:0;">Booking & Dawai Confirmation (<span id="refCode"></span>)</h3>
+      <div class="result-grid">
+        <div class="info-box"><strong>Patient:</strong><div id="resPatient"></div></div>
+        <div class="info-box"><strong>Symptoms:</strong><div id="resSymptoms"></div></div>
+        <div class="info-box"><strong>Doctor & Clinic:</strong><div id="resClinic"></div></div>
+        <div class="info-box"><strong>Time Slot:</strong><div id="resSlot"></div></div>
+      </div>
+      <div class="info-box" style="margin-top:12px; border-left-color:#059669;">
+        <strong>Dawai Availability:</strong>
+        <div id="resMed"></div>
+      </div>
+      <div class="reply-banner" id="spokenReplyBox"></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Recent Voice Bookings (SQLite Live Log)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Ref</th>
+            <th>Patient</th>
+            <th>Symptoms</th>
+            <th>Clinic & Slot</th>
+            <th>Medicine</th>
+          </tr>
+        </thead>
+        <tbody id="historyBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    let lastReplyText = "";
+
+    async function loadStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const data = await res.json();
+        document.getElementById("sysStatus").innerText =
+          `Engine Ready (${data.city}) | LLM Key: ${data.external_llm_key} | SMS: ${data.sms_gateway_key}`;
+      } catch (e) {
+        document.getElementById("sysStatus").innerText = "Local engine active";
+      }
+    }
+
+    function useSample(text) {
+      document.getElementById("transcriptBox").value = text;
+      submitVoiceText();
+    }
+
+    function startVoice() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        document.getElementById("micHint").innerText =
+          "Is browser mein direct mic support nahi hai—niche sample button dabayein ya text likhein.";
+        return;
+      }
+      const recognition = new SpeechRecognition();
+      recognition.lang = "hi-IN";
+      recognition.interimResults = false;
+
+      const btn = document.getElementById("micBtn");
+      btn.classList.add("listening");
+      btn.innerText = "🎙️ Sun raha hoon... Boliye";
+
+      recognition.onresult = (event) => {
+        const text = event.results[0][0].transcript;
+        document.getElementById("transcriptBox").value = text;
+        btn.classList.remove("listening");
+        btn.innerText = "🎙️ Bolkar Samasya Batayein (Speak)";
+        submitVoiceText();
+      };
+
+      recognition.onerror = () => {
+        btn.classList.remove("listening");
+        btn.innerText = "🎙️ Bolkar Samasya Batayein (Speak)";
+        document.getElementById("micHint").innerText = "Awaaz clear nahi aayi—dobara mic dabayein ya sample click karein.";
+      };
+
+      recognition.start();
+    }
+
+    function speakText(text) {
+      if (!("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "hi-IN";
+      utter.rate = 0.95;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function speakLastReply() {
+      if (lastReplyText) speakText(lastReplyText);
+    }
+
+    async function submitVoiceText() {
+      const transcript = document.getElementById("transcriptBox").value.trim();
+      const patient_name = document.getElementById("patientName").value.trim();
+      if (!transcript) return;
+
+      const res = await fetch("/api/voice-assist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ transcript, patient_name, auto_book: true })
+      });
+      const data = await res.json();
+      if (!data.ok) return;
+
+      document.getElementById("resultCard").style.display = "block";
+      document.getElementById("refCode").innerText = data.booking_ref;
+      document.getElementById("resPatient").innerText = data.patient_name;
+      document.getElementById("resSymptoms").innerText = data.symptoms;
+      document.getElementById("resClinic").innerText = `${data.doctor_specialty} — ${data.clinic_name}`;
+      document.getElementById("resSlot").innerText = data.slot_time;
+      document.getElementById("resMed").innerText =
+        `${data.medicine.name} | ${data.medicine.store} | Price: ${data.medicine.price}`;
+      document.getElementById("spokenReplyBox").innerText = `Voice Reply: ${data.spoken_reply} (${data.sms_note})`;
+
+      lastReplyText = data.spoken_reply;
+      speakText(lastReplyText);
+      loadHistory();
+    }
+
+    async function loadHistory() {
+      const res = await fetch("/api/appointments");
+      const data = await res.json();
+      const tbody = document.getElementById("historyBody");
+      tbody.innerHTML = "";
+      data.appointments.forEach((item) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${item.booking_ref}</strong></td>
+          <td>${item.patient_name}</td>
+          <td>${item.symptoms}</td>
+          <td>${item.clinic_name}<br><small>${item.slot_time}</small></td>
+          <td>${item.medicine_status}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    loadStatus();
+    loadHistory();
+  </script>
+</body>
+</html>
